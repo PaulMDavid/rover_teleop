@@ -311,6 +311,8 @@ class AutonavPageState extends State<AutonavPage> {
                   if (n?.pose case final p?) _markerAt(v, p, const Key('nav-robot'), const _RobotMarker(), size: 26),
                 ],
                 Positioned(left: 8, top: 8, right: 8, child: _mapBanner()),
+                if (v != null && v.meta.legend.isNotEmpty)
+                  Positioned(right: 6, bottom: 6, child: _legend(v.meta.legend)),
                 if (v != null)
                   Positioned(
                     left: 6,
@@ -345,6 +347,7 @@ class AutonavPageState extends State<AutonavPage> {
     final n = _nav;
     final lines = <(String, Color)>[
       if (n?.rejected case final r?) ('✗ $r', bad),
+      if (n?.navBlocked case final b?) ('Nav2 held: $b', warn),
       if (n != null && n.pose == null) ('no robot pose${n.poseError == null ? '' : ': ${n.poseError}'}', warn),
     ];
     return IgnorePointer(
@@ -362,6 +365,20 @@ class AutonavPageState extends State<AutonavPage> {
       ]),
     );
   }
+
+  static Widget _legend(Map<String, Color> legend) => IgnorePointer(
+        child: Container(
+          key: const Key('nav-legend'),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+          decoration: BoxDecoration(color: Colors.black.withOpacity(.6), borderRadius: BorderRadius.circular(6)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            for (final e in legend.entries) ...[
+              Container(width: 9, height: 9, color: e.value),
+              Text(' ${e.key} ', style: const TextStyle(fontSize: 10)),
+            ],
+          ]),
+        ),
+      );
 
   static Widget _mapButton(String label, VoidCallback? onPressed) => SizedBox(
         height: 30,

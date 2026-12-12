@@ -574,6 +574,32 @@ void main() {
       expect(find.text('● ready'), findsOneWidget);
     });
 
+    testWidgets('traversability map: legend with the relay colours, and why Nav2 is held', (t) async {
+      setSize(t, sizes[0]);
+      final h = Harness();
+      final trav = MapMeta.fromJson({
+        'seq': 1, 'stamp': 1.0, 'resolution': 0.05, 'width': 200, 'height': 100, 'style': 'trav',
+        'origin': {'x': 0.0, 'y': 0.0, 'yaw': 0.0},
+        'values': {'unknown': [38, 38, 42], 'free': [65, 130, 91], 'slope': [245, 150, 40],
+          'moving': [235, 60, 235], 'step': [225, 55, 55]},
+      });
+      final st = nav();
+      st.json['nav_blocked'] = '/trav_map/ok is false';
+      await t.pumpWidget(h.page(robot: mux(), navState: st, map: NavMap(trav, Uint8List(0))));
+      expect(t.takeException(), isNull);
+      expect(find.byKey(const Key('nav-legend')), findsOneWidget);
+      expect(find.text(' slope '), findsOneWidget);
+      expect(trav.legend['step'], const Color.fromARGB(255, 225, 55, 55));
+      expect(find.text('Nav2 held: /trav_map/ok is false'), findsOneWidget);
+      // a SLAM map has none
+      await t.pumpWidget(h.page(robot: mux(), navState: nav(), map: NavMap(meta, Uint8List(0))));
+      expect(find.byKey(const Key('nav-legend')), findsNothing);
+      expect(MapMeta.fromJson({
+        'seq': 1, 'stamp': 1.0, 'resolution': 0.05, 'width': 2, 'height': 1, 'origin': {'x': 0, 'y': 0},
+        'values': {'free': 254, 'occupied': 0, 'unknown': 205},
+      }).legend, isEmpty);
+    });
+
     testWidgets('source not phone or no Nav2: buttons off with the reason, STOP works', (t) async {
       setSize(t, sizes[1]);
       final h = Harness();

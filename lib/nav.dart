@@ -74,6 +74,9 @@ class NavState {
   String? get lastCmd => json['last_cmd'] as String?;
   String? get rejected => json['rejected'] as String?;
 
+  /// Why teleop_mux holds Nav2's commands at zero (the traversability map is stale), or null.
+  String? get navBlocked => json['nav_blocked'] as String?;
+
   /// README: Nav2 is up = the nav2 stage (or the whole stack) ready, and the action server there.
   bool get nav2Up {
     final st = stages.where((s) => s.name == 'nav2').firstOrNull;
@@ -96,6 +99,7 @@ class MapMeta {
     required this.oy,
     this.oyaw = 0,
     this.bytes,
+    this.legend = const {},
   });
 
   factory MapMeta.fromJson(Map<String, dynamic> j) {
@@ -110,12 +114,20 @@ class MapMeta {
       oy: (o['y'] as num).toDouble(),
       oyaw: _d(o['yaw']) ?? 0,
       bytes: (j['bytes'] as num?)?.toInt(),
+      legend: {
+        if (j['style'] == 'trav')
+          for (final e in (j['values'] as Map).entries)
+            e.key as String: Color.fromARGB(255, (e.value as List)[0] as int, e.value[1] as int, e.value[2] as int),
+      },
     );
   }
 
   final int seq, width, height;
   final double stamp, resolution, ox, oy, oyaw;
   final int? bytes;
+
+  /// Class name → colour of the traversability map; empty for a SLAM map.
+  final Map<String, Color> legend;
 
   /// The image whose header.stamp is [imageStamp] belongs to this meta (same stamp, and
   /// the same size when the meta gives one).
