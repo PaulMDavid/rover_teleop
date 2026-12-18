@@ -38,6 +38,7 @@ NavState nav({
   String? rejected,
   List<List<double>> plan = const [],
   Map<String, dynamic>? bringup,
+  Map<String, dynamic>? markFree,
 }) =>
     NavState({
       'stamp': 1763130001.2,
@@ -75,6 +76,7 @@ NavState nav({
             ],
           },
       'bringup_reply': {'cmd': 'bringup_go', 'success': true, 'message': 'bringup queued', 'age': 5.1},
+      'mark_free_reply': markFree,
       'last_cmd': 'goal',
       'last_cmd_age': 2.4,
       'rejected': rejected,
@@ -118,6 +120,7 @@ class Harness {
             onNavUp: () => calls.add('up'),
             onNavStop: () => calls.add('navstop'),
             onStop: () => calls.add('stop'),
+            onFreeAhead: () => calls.add('free'),
             onWheels: () => calls.add('wheels'),
           ),
         ),
@@ -600,6 +603,55 @@ void main() {
       }).legend, isEmpty);
     });
 
+    testWidgets('FREE AHEAD: trav map only, confirm first, not while navigating, reply shown', (t) async {
+      final trav = MapMeta(
+          seq: 1, stamp: 1.0, resolution: 0.1, width: 200, height: 100, ox: -5, oy: -3,
+          legend: const {'unknown': Color(0xFF26262A), 'free': Color(0xFF41825B)});
+      for (final size in sizes) {
+        setSize(t, size);
+        final h = Harness();
+        // SLAM map: nothing to vouch for
+        await t.pumpWidget(h.page(robot: mux(), navState: nav(), map: NavMap(meta, Uint8List(0))));
+        await t.tap(find.text('FREE AHEAD'));
+        await t.pumpAndSettle();
+        expect(find.byKey(const Key('free-ahead-confirm')), findsNothing);
+
+        await t.pumpWidget(h.page(robot: mux(), navState: nav(), map: NavMap(trav, Uint8List(0))));
+        await t.tap(find.text('FREE AHEAD'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Cancel'));
+        await t.pumpAndSettle();
+        expect(h.calls, isEmpty, reason: 'cancelled in the dialog');
+        await t.tap(find.text('FREE AHEAD'));
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(const Key('free-ahead-confirm')));
+        await t.pumpAndSettle();
+        expect(h.calls, ['free']);
+
+        await t.pumpWidget(h.page(robot: mux(), navState: nav(status: 'navigating'), map: NavMap(trav, Uint8List(0))));
+        await t.tap(find.text('FREE AHEAD'));
+        await t.pumpAndSettle();
+        expect(find.byKey(const Key('free-ahead-confirm')), findsNothing);
+
+        await t.pumpWidget(h.page(
+            robot: mux(),
+            navState: nav(markFree: {'success': true, 'message': '2.1 m2 marked free', 'age': 0.4}),
+            map: NavMap(trav, Uint8List(0))));
+        expect(find.text('▲ 2.1 m2 marked free'), findsOneWidget);
+        await t.pumpWidget(h.page(
+            robot: mux(),
+            navState: nav(markFree: {'success': false, 'message': 'refused: map not live', 'age': 0.4}),
+            map: NavMap(trav, Uint8List(0))));
+        expect(find.text('✗ free ahead refused: map not live'), findsOneWidget);
+        await t.pumpWidget(h.page(
+            robot: mux(),
+            navState: nav(markFree: {'success': true, 'message': 'old', 'age': 30}),
+            map: NavMap(trav, Uint8List(0))));
+        expect(find.textContaining('old'), findsNothing);
+        expect(t.takeException(), isNull);
+      }
+    });
+
     testWidgets('source not phone or no Nav2: buttons off with the reason, STOP works', (t) async {
       setSize(t, sizes[1]);
       final h = Harness();
@@ -607,7 +659,7 @@ void main() {
       expect(find.textContaining('takes commands from "ground"'), findsOneWidget);
       await t.tapAt(pixelOnScreen(t, 100, 50));
       await t.pump();
-      for (final b in ['NAV UP', 'NAV STOP', 'GO', 'CANCEL']) {
+      for (final b in ['NAV UP', 'NAV STOP', 'FREE AHEAD', 'GO', 'CANCEL']) {
         await t.tap(find.text(b));
       }
       expect(h.goals, isEmpty);

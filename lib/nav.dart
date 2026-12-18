@@ -71,6 +71,8 @@ class NavState {
   bool get bringupGone => bringupAge != null && bringupAge! > 3;
   List<BringupStage> get stages => [for (final s in (_bringup?['stages'] as List?) ?? const []) BringupStage(s as Map)];
   Map<String, dynamic>? get bringupReply => json['bringup_reply'] as Map<String, dynamic>?;
+  /// trav_map's answer to the last FREE AHEAD: {success, message, age}, or null.
+  Map<String, dynamic>? get markFreeReply => json['mark_free_reply'] as Map<String, dynamic>?;
   String? get lastCmd => json['last_cmd'] as String?;
   String? get rejected => json['rejected'] as String?;
 

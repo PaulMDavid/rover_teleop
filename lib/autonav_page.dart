@@ -5,6 +5,8 @@ part of 'main.dart';
 /// for its heading, two fingers pan and pinch-zoom; nothing goes out before GO. GO = mux
 /// to autonomous, then the goal; CANCEL = cancel the goal, mux to stop. NAV UP / NAV STOP
 /// drive app_bringup_manager through nav_relay; its stages show compact, tap for reasons.
+/// FREE AHEAD (traversability map only, after a confirm): the unseen channel straight ahead
+/// of a standing rover counts as free until the camera sees it (trav_map mark_free_ahead).
 /// One-finger gestures never turn the page: leave through "⌄ Wheels".
 class AutonavPage extends StatefulWidget {
   const AutonavPage({
@@ -20,6 +22,7 @@ class AutonavPage extends StatefulWidget {
     required this.onNavUp,
     required this.onNavStop,
     required this.onStop,
+    this.onFreeAhead,
     this.onWheels,
     this.updates,
     this.liveNav,
@@ -40,6 +43,9 @@ class AutonavPage extends StatefulWidget {
   final VoidCallback onNavUp;
   final VoidCallback onNavStop;
   final VoidCallback onStop;
+
+  /// FREE AHEAD, after the confirm dialog; null hides the button.
+  final VoidCallback? onFreeAhead;
   final VoidCallback? onWheels;
 
   /// Notifies when [nav] changes, so the stages dialog stays live.
@@ -348,6 +354,8 @@ class AutonavPageState extends State<AutonavPage> {
     final lines = <(String, Color)>[
       if (n?.rejected case final r?) ('✗ $r', bad),
       if (n?.navBlocked case final b?) ('Nav2 held: $b', warn),
+      if (n?.markFreeReply case final r? when ((r['age'] as num?) ?? 99) < 8)
+        r['success'] == true ? ('▲ ${r['message']}', ok) : ('✗ free ahead ${r['message']}', bad),
       if (n != null && n.pose == null) ('no robot pose${n.poseError == null ? '' : ': ${n.poseError}'}', warn),
     ];
     return IgnorePointer(
@@ -417,12 +425,26 @@ class AutonavPageState extends State<AutonavPage> {
                 ? 'Tap the map for a goal.'
                 : null);
     final d = draft;
+    // only the traversability map has unseen ground to vouch for; not while driving
+    final freeReason = off ??
+        (widget.map?.meta.legend.isEmpty ?? true
+            ? 'No traversability map.'
+            : n!.status == 'navigating'
+                ? 'A goal is running.'
+                : null);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _NoPageSwipe(child: _sideButton('NAV UP', off == null ? widget.onNavUp : null, color: ok)),
       const SizedBox(height: 4),
       _NoPageSwipe(child: _sideButton('NAV STOP', off == null ? widget.onNavStop : null, color: bad)),
       const SizedBox(height: 2),
       _stagesLine(context),
+      if (widget.onFreeAhead != null) ...[
+        const SizedBox(height: 2),
+        _NoPageSwipe(
+          child: _sideButton('FREE AHEAD', freeReason == null ? () => _confirmFreeAhead(context) : null,
+              color: accent),
+        ),
+      ],
       const SizedBox(height: 4),
       Expanded(
         child: _NoPageSwipe(
@@ -450,6 +472,23 @@ class AutonavPageState extends State<AutonavPage> {
       ),
       _NoPageSwipe(child: StopButton(onStop: widget.onStop, height: 46)),
     ]);
+  }
+
+  Future<void> _confirmFreeAhead(BuildContext context) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Free ahead?'),
+        content: const Text('The unseen ground in a channel straight ahead of the rover will count as free, '
+            'up to where the camera has seen the ground. Only if you can see it is clear. '
+            'What the camera sees later replaces it.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+          FilledButton(key: const Key('free-ahead-confirm'), onPressed: () => Navigator.pop(d, true), child: const Text('Mark free')),
+        ],
+      ),
+    );
+    if (yes == true && mounted) widget.onFreeAhead?.call();
   }
 
   /// "12.4 m · 40 s" while driving, else the status and its reason.

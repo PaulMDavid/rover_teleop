@@ -489,6 +489,7 @@ class _TeleopPageState extends State<TeleopPage> with WidgetsBindingObserver {
         onCancel: _navCancel,
         onNavUp: () => _navCmd('bringup_go'),
         onNavStop: () => _navCmd('bringup_stop'),
+        onFreeAhead: () => _navCmd('mark_free'),
         onStop: _stop,
         onWheels: () => _goToRow(wheelsRow),
         updates: client,
